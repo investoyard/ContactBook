@@ -33,10 +33,22 @@ cd api; npx prisma migrate deploy                # apply on the server
 ```
 
 ## Deploy on this server (IIS)
-1. `npm --prefix web run build`
-2. In `api/.env` set `COOKIE_SECURE=true`.
-3. IIS site → physical path `D:\Claude\ContactBook\deploy` (uses `deploy/web.config`, HttpPlatformHandler, like ENTRYWEB).
-4. Bind a domain with HTTPS (e.g. win-acme). Camera, install and offline mode need HTTPS.
+Live at **https://contacts.finwave.co**. The IIS site's physical path is `D:\Claude\ContactBook\deploy`
+(`deploy/web.config`, ASP.NET Core Module V2 — this server has no HttpPlatformHandler), so it runs from this folder.
+
+**Publishing an update:**
+```powershell
+.\deploy\publish.ps1            # publish the code in this folder
+.\deploy\publish.ps1 -Pull      # git pull first, then publish
+.\deploy\publish.ps1 -BuildOnly # only check it builds (no downtime)
+```
+It builds the app while the site stays online, then shows an "Updating…" page for a few seconds while it installs
+packages, applies database migrations and switches to the new build, and finally checks `/api/health`.
+If something fails, the previous build is restored and the site comes back. Phones get the new version the next
+time the app is opened.
+
+First-time setup on a new server: copy `api/.env` (not in Git; see `api/.env.example`, set `COOKIE_SECURE=true`),
+point an IIS site at `deploy/`, bind HTTPS, grant the app pool read on the repo and modify on `api/data` and `deploy/logs`.
 
 ## Phase 2 features
 - **Push reminders** – `web-push` (VAPID keys in `api/.env`). A job runs every minute and, at the user's chosen time
