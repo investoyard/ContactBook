@@ -1,0 +1,122 @@
+import express from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import crypto from 'node:crypto';
+import { prisma } from './db.js';
+
+const COOKIE = 'cb_token';
+const MAX_AGE_DAYS = 30;
+const SECRET = process.env.JWT_SECRET;
+if (!SECRET || SECRET.length < 32) throw new Error('JWT_SECRET missing or too short in .env');
+
+const cookieOpts = () => ({
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.COOKIE_SECURE === 'true',
+  maxAge: MAX_AGE_DAYS * 24 * 3600 * 1000,
+  path: '/',
+});
+
+const normMobile = (m) => String(m || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+export const publicUser = (u, owner) => ({
+  id: u.id, name: u.name, mobile: u.mobile, role: u.role || 'owner',
+  bookOwnerName: u.ownerId ? owner?.name || '' : u.name,
+});
+
+// Ties a session to the current password: changing or resetting it logs out other devices.
+const pv = (u) => crypto.createHash('sha256').update(u.passwordHash).digest('base64url').slice(0, 12);
+
+function issue(res, user) {
+  const token = jwt.sign({ sub: user.id, pv: pv(user) }, SECRET, { expiresIn: `${MAX_AGE_DAYS}d` });
+  res.cookie(COOKIE, token, cookieOpts());
+}
+
+// Simple in-memory brute-force guard: 8 failures per mobile+IP locks for 15 minutes.
+const fails = new Map();
+const LOCK_MS = 15 * 60 * 1000;
+function tooMany(key) {
+  const f = fails.get(key);
+  if (!f) return false;
+  if (Date.now() - f.first > LOCK_MS) { fails.delete(key); return false; }
+  return f.count >= 8;
+}
+function addFail(key) {
+  const f = fails.get(key);
+  if (!f || Date.now() - f.first > LOCK_MS) fails.set(key, { count: 1, first: Date.now() });
+  else f.count++;
+}
+
+export async function requireUser(req, res, next) {
+  try {
+    const token = req.cookies?.[COOKIE];
+    if (!token) return res.status(401).json({ error: 'Please log in.' });
+    const { sub, pv: tokenPv } = jwt.verify(token, SECRET);
+    const user = await prisma.user.findUnique({ where: { id: sub }, include: { owner: { select: { id: true, name: true } } } });
+    if (!user || tokenPv !== pv(user)) return res.status(401).json({ error: 'Please log in again.' });
+    req.user = user;
+    req.bookId = user.ownerId || user.id; // all team members work in the owner's book
+    req.isOwner = !user.ownerId;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Session expired. Please log in again.' });
+  }
+}
+
+export function requireOwner(req, res, next) {
+  if (!req.isOwner) return res.status(403).json({ error: 'Only the account owner can do this.' });
+  next();
+}
+
+export const authRouter = express.Router();
+
+// First run: tells the app whether to show "Create account" instead of login.
+authRouter.get('/status', async (_req, res) => {
+  const count = await prisma.user.count();
+  res.json({ needsSetup: count === 0 });
+});
+
+// Creates the owner account. Only allowed while no user exists.
+authRouter.post('/setup', async (req, res) => {
+  if ((await prisma.user.count()) > 0) return res.status(403).json({ error: 'Account already set up.' });
+  const name = String(req.body?.name || '').trim().slice(0, 80);
+  const mobile = normMobile(req.body?.mobile);
+  const password = String(req.body?.password || '');
+  if (!name) return res.status(400).json({ error: 'Enter your name.' });
+  if (!/^[6-9]\d{9}$/.test(mobile)) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number.' });
+  if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  const user = await prisma.user.create({ data: { name, mobile, passwordHash: await bcrypt.hash(password, 11) } });
+  issue(res, user);
+  res.json({ user: publicUser(user) });
+});
+
+authRouter.post('/login', async (req, res) => {
+  const mobile = normMobile(req.body?.mobile);
+  const password = String(req.body?.password || '');
+  const key = `${mobile}|${req.ip}`;
+  if (tooMany(key)) return res.status(429).json({ error: 'Too many wrong attempts. Try again in 15 minutes.' });
+  const user = mobile ? await prisma.user.findUnique({ where: { mobile }, include: { owner: { select: { name: true } } } }) : null;
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    addFail(key);
+    return res.status(401).json({ error: 'Wrong mobile number or password.' });
+  }
+  fails.delete(key);
+  issue(res, user);
+  res.json({ user: publicUser(user, user.owner) });
+});
+
+authRouter.post('/logout', (_req, res) => {
+  res.clearCookie(COOKIE, { ...cookieOpts(), maxAge: undefined });
+  res.json({ ok: true });
+});
+
+authRouter.get('/me', requireUser, (req, res) => res.json({ user: publicUser(req.user, req.user.owner) }));
+
+authRouter.post('/password', requireUser, async (req, res) => {
+  const { current, next } = req.body || {};
+  if (!(await bcrypt.compare(String(current || ''), req.user.passwordHash)))
+    return res.status(400).json({ error: 'Current password is wrong.' });
+  if (String(next || '').length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  const updated = await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash: await bcrypt.hash(String(next), 11) } });
+  issue(res, updated); // keep this device logged in; other devices must log in again
+  res.json({ ok: true });
+});

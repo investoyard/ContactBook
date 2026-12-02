@@ -1,0 +1,180 @@
+// ContactBook — PostgreSQL schema
+// Rows use client-generated UUIDs so the PWA can create records offline and sync later.
+// `updatedAt` = when the user edited it (client clock, used for last-write-wins).
+// `syncedAt`  = when the server stored it (server clock, used for "changes since" pulls).
+// Deletes are soft (`deletedAt`) so other devices learn about them on sync.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  mobile       String   @unique
+  name         String
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  /// Team: an assistant points at the owner whose book they share. Null = owner.
+  ownerId      String?  @map("owner_id") @db.Uuid
+  role         String   @default("owner") // owner / assistant
+
+  owner   User?  @relation("Team", fields: [ownerId], references: [id], onDelete: Cascade)
+  members User[] @relation("Team")
+
+  contacts      Contact[]
+  events        Event[]
+  attachments   Attachment[]
+  gifts         Gift[]
+  settings      UserSettings?
+  subscriptions PushSubscription[]
+
+  @@map("users")
+}
+
+model Contact {
+  id              String    @id @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  name            String
+  company         String?
+  designation     String?
+  email           String?
+  /// [{ "number": "9876543210", "type": "mobile" | "whatsapp" | "office" | "home" }]
+  phones          Json      @default("[]")
+  address         String?
+  city            String?
+  relation        String?
+  priority        String?   @db.VarChar(1) // A / B / C
+  tags            String[]  @default([])
+  referenceId     String?   @map("reference_id") @db.Uuid
+  notes           String?
+  lastContactedAt DateTime? @map("last_contacted_at") @db.Date
+  updatedBy       String?   @map("updated_by") @db.Uuid // which team member last edited
+  createdAt       DateTime  @map("created_at")
+  updatedAt       DateTime  @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+  syncedAt        DateTime  @default(now()) @map("synced_at")
+
+  user      User      @relation(fields: [userId], references: [id])
+  reference Contact?  @relation("ContactReference", fields: [referenceId], references: [id], onDelete: SetNull)
+  referred  Contact[] @relation("ContactReference")
+  events    Event[]
+
+  @@index([userId, syncedAt])
+  @@map("contacts")
+}
+
+model Event {
+  id            String    @id @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  contactId     String?   @map("contact_id") @db.Uuid
+  type          String // birthday, anniversary, wedding, condolence, opening, festival, meeting, other
+  name          String
+  eventOf       String?   @map("event_of")
+  eventDate     DateTime  @map("event_date") @db.Date
+  place         String?
+  repeatsYearly Boolean   @default(false) @map("repeats_yearly")
+  status        String? // attended, wished, missed
+  updatedBy     String?   @map("updated_by") @db.Uuid
+  notes         String?
+  createdAt     DateTime  @map("created_at")
+  updatedAt     DateTime  @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+  syncedAt      DateTime  @default(now()) @map("synced_at")
+
+  user    User     @relation(fields: [userId], references: [id])
+  contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([userId, syncedAt])
+  @@index([userId, eventDate])
+  @@map("events")
+}
+
+model Attachment {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  contactId  String?   @map("contact_id") @db.Uuid
+  eventId    String?   @map("event_id") @db.Uuid
+  kind       String // card_front, card_back, invitation, photo
+  fileName   String    @map("file_name") // stored name on disk
+  origName   String?   @map("orig_name")
+  mime       String
+  size       Int
+  ocrText    String?   @map("ocr_text")
+  createdAt  DateTime  @map("created_at")
+  updatedAt  DateTime  @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+  syncedAt   DateTime  @default(now()) @map("synced_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, syncedAt])
+  @@map("attachments")
+}
+
+model Gift {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  contactId String?   @map("contact_id") @db.Uuid
+  eventId   String?   @map("event_id") @db.Uuid
+  direction String // given / received
+  kind      String // cash / gift / other
+  amount    Decimal?  @db.Decimal(12, 2)
+  item      String?
+  giftDate  DateTime  @map("gift_date") @db.Date
+  updatedBy String?   @map("updated_by") @db.Uuid
+  notes     String?
+  createdAt DateTime  @map("created_at")
+  updatedAt DateTime  @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  syncedAt  DateTime  @default(now()) @map("synced_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, syncedAt])
+  @@map("gifts")
+}
+
+/// Per-user preferences: WhatsApp templates, reminder time and days.
+model UserSettings {
+  userId    String   @id @map("user_id") @db.Uuid
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model PushSubscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?   @map("user_agent")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  lastSuccessAt DateTime? @map("last_success_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("push_subscriptions")
+}
+
+/// One row per reminder sent, so a restart never sends the same reminder twice.
+model ReminderLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  eventId    String   @map("event_id") @db.Uuid
+  occurrence DateTime @db.Date
+  daysBefore Int      @map("days_before")
+  sentAt     DateTime @default(now()) @map("sent_at")
+
+  @@unique([eventId, occurrence, daysBefore])
+  @@map("reminder_log")
+}
