@@ -95,6 +95,42 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
 - Plain, friendly wording for Sir; no jargon in the UI. Indian phone formatting via `lib/phone.ts`.
 - **The `contactbook` database is live with Sir's real data** (the dev API on :4100 uses the same DB). Never delete
   or edit rows you didn't create. For risky tests, point a copy of `api/.env` at a scratch database instead.
-  Test accounts: register throwaway mobiles (e.g. 9000000011) via `/api/auth/register`, then delete exactly those users and their rows.
+  Test accounts: register throwaway mobiles (`90000000xx`) via `/api/auth/register` and remove them with
+  `/api/auth/delete-account` (cleans every table + photo folder). Check afterwards:
+  `select count(*) from users where mobile like '90000000%'` should be 0.
+- Testing the API with curl over plain http: run a temporary copy with `PORT=4101 COOKIE_SECURE=false node --env-file=.env src/server.js`
+  (Secure cookies aren't sent over http), and stop it afterwards. Browsers treat `localhost` as secure, so the normal dev server works there.
 - Commits: identity `Investoyard Dev <finwaveai@gmail.com>` (repo-local). Don't commit `api/.env`, `api/data/`,
-  `dist*`, logs.
+  `dist*`, logs, `*.tsbuildinfo`.
+
+## Status (as of 2026-12-02)
+Live version **v1.4.0** (commit `8f15aeb`), GitHub `main`, this folder and the live site all identical. One real
+owner account exists in the live database.
+
+| Release | What it added |
+|---|---|
+| Phase 1 | Contacts, events, home dashboard, search/filters, visiting-card scan (Tesseract), offline sync, PWA install |
+| Phase 2 | Push reminders, invitation scan → event, gift/shagun log, editable WhatsApp wishes, Excel export, vCard share, PIN/fingerprint app lock |
+| Phase 3 | Team logins (assistants share the owner's book, "last edited by"), Reports + follow-ups, Gujarati/Hindi OCR, import from phone picker / .vcf / Excel |
+| Registration (counted as v1.3; versions weren't numbered before 1.4.0) | Open registration: Log in / Create account tabs, each account a private book |
+| v1.4.0 | Delete account (More + login page), version line on More, publish script fixes |
+
+Deploy history: first IIS attempt gave **500.19** because `web.config` used HttpPlatformHandler (not installed);
+switched to ASP.NET Core Module V2. SSL wildcard was expiring 2026-12-02 and was renewed by the user.
+
+## Pending / not yet verified
+Verified so far on the server/in the browser pane only, unless noted. Raise these when relevant:
+- **Real-phone checks not yet reported by the user:** installing the PWA, push reminders actually arriving
+  (the browser pane blocks notifications, so delivery was never seen end to end), fingerprint/Face ID unlock
+  (WebAuthn), camera scan of real printed cards (tests used generated images), Android contact picker.
+- **No "forgot password" for owners.** Owners can reset assistants' passwords, but an owner who forgets theirs has no
+  self-service reset (would need a DB-side reset or an OTP flow). Mobile numbers are not verified (no OTP).
+- **Open registration has no captcha/OTP**; only the in-memory limit of 5 sign-ups per IP per hour. Login lockout and
+  that limit live in memory, so they reset when Node restarts (every publish).
+- **Backups not set up for ContactBook**: confirm whether the Investoyard Postgres backup covers the `contactbook`
+  DB, and back up `api/data/uploads` (card photos) too.
+- **Excel import**: the server endpoint and column matching were tested; the full on-screen flow wasn't clicked through.
+- **Bundle size**: main JS is ~600 KB (Vite warns >500 KB). Code-splitting Scan/Import/Reports would speed first load.
+- **No automated tests**; verification is manual (type-check + browser + curl scripts).
+- **App UI is English only** (the original plan mentioned Gujarati/Hindi labels); only OCR and templates support them.
+- **SSL renewal** due before **21 May 2027** (also affects other `*.finwave.co` sites).
