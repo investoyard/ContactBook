@@ -28,6 +28,10 @@ model User {
   recoveryCreatedAt DateTime? @map("recovery_created_at")
   /// Set by the admin reset command: the app asks for a new password after login.
   mustChangePassword Boolean  @default(false) @map("must_change_password")
+  /// Admin can switch an account off; owner disabled = their assistants are blocked too.
+  disabledAt   DateTime? @map("disabled_at")
+  /// Updated at most every 10 minutes while the app is used (admin screen: last active).
+  lastSeenAt   DateTime? @map("last_seen_at")
 
   owner   User?  @relation("Team", fields: [ownerId], references: [id], onDelete: Cascade)
   members User[] @relation("Team")

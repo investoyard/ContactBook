@@ -27,10 +27,18 @@ npm --prefix web run dev     # app on http://localhost:5180 (proxies /api and /v
 ```
 Or build once and use only the API: `npm --prefix web run build`, then open http://localhost:4100.
 
+## Admin screen
+Open **https://contacts.finwave.co/admin** and log in with `ADMIN_PASSWORD` from `api/.env` (change it there any time;
+it takes effect after the next publish). It shows totals (owners, assistants, contacts, events, photos, storage, active users)
+and every owner with their team, data counts, last activity and recovery-key status. Actions per account:
+**Reset password** (temporary password, user must choose a new one), **Disable / Enable** (a disabled owner blocks their
+assistants too; no data deleted) and **Delete** (type the mobile number to confirm). Every admin action is written to
+`deploy/logs`. 5 wrong admin passwords lock the screen for 15 minutes.
+
 ## Forgotten passwords
 - **Owner:** login page → *Forgot password?* → mobile + recovery key + new password. The key is shown once at sign-up
   (or More → Password recovery). After using it the owner gets a new key.
-- **Owner who lost the key too (admin):** after confirming who they are, run
+- **Owner who lost the key too (admin):** after confirming who they are, use **Reset password** on the admin screen, or run
   ```powershell
   npm --prefix api run reset-password -- 9876543210
   ```

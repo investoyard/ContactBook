@@ -12,6 +12,7 @@ import { pushRouter, startReminderJob } from './push.js';
 import { exportRouter } from './export.js';
 import { teamRouter } from './team.js';
 import { importRouter } from './import.js';
+import { adminRouter } from './admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -24,6 +25,21 @@ const PORT = Number(process.env.HTTP_PLATFORM_PORT || process.env.ASPNETCORE_POR
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 'loopback'); // behind IIS reverse proxy
+
+// IIS (ASP.NET Core Module) forwards the client address as "ip:port" in X-Forwarded-For, and the port changes on
+// every request. Strip it so per-IP limits (login lockout, sign-up limit, admin lockout) see one stable address.
+export function stripPort(ip = '') {
+  const v4 = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
+  if (v4) return v4[1];
+  const v6 = ip.match(/^\[([^\]]+)\]:\d+$/);
+  if (v6) return v6[1];
+  return ip.replace(/^::ffff:/, '');
+}
+app.use((req, _res, next) => {
+  Object.defineProperty(req, 'ip', { value: stripPort(req.ip), configurable: true, enumerable: true });
+  next();
+});
+
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 
@@ -51,6 +67,7 @@ app.use('/api/push', requireUser, pushRouter);
 app.use('/api/export', requireUser, exportRouter);
 app.use('/api/team', requireUser, teamRouter);
 app.use('/api/import', requireUser, importRouter);
+app.use('/api/admin', adminRouter); // own login (ADMIN_PASSWORD), not a user session
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 // OCR (Tesseract) + PDF reader, served from this server — same setup as ENTRYWEB, no outside CDN.

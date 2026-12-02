@@ -52,13 +52,22 @@ function addFail(key) {
   else f.count++;
 }
 
+// Accounts switched off from the admin screen (a disabled owner also blocks their assistants).
+const DISABLED_MSG = 'This account has been disabled. Please contact the ContactBook administrator.';
+const isDisabled = (u) => !!(u.disabledAt || u.owner?.disabledAt);
+
 export async function requireUser(req, res, next) {
   try {
     const token = req.cookies?.[COOKIE];
     if (!token) return res.status(401).json({ error: 'Please log in.' });
     const { sub, pv: tokenPv } = jwt.verify(token, SECRET);
-    const user = await prisma.user.findUnique({ where: { id: sub }, include: { owner: { select: { id: true, name: true } } } });
+    const user = await prisma.user.findUnique({ where: { id: sub }, include: { owner: { select: { id: true, name: true, disabledAt: true } } } });
     if (!user || tokenPv !== pv(user)) return res.status(401).json({ error: 'Please log in again.' });
+    if (isDisabled(user)) return res.status(401).json({ error: DISABLED_MSG });
+    // "last active" for the admin screen, written at most every 10 minutes
+    if (!user.lastSeenAt || Date.now() - user.lastSeenAt.getTime() > 10 * 60 * 1000) {
+      prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
+    }
     req.user = user;
     req.bookId = user.ownerId || user.id; // all team members work in the owner's book
     req.isOwner = !user.ownerId;
@@ -116,12 +125,13 @@ authRouter.post('/login', async (req, res) => {
   const password = String(req.body?.password || '');
   const key = `${mobile}|${req.ip}`;
   if (tooMany(key)) return res.status(429).json({ error: 'Too many wrong attempts. Try again in 15 minutes.' });
-  const user = mobile ? await prisma.user.findUnique({ where: { mobile }, include: { owner: { select: { name: true } } } }) : null;
+  const user = mobile ? await prisma.user.findUnique({ where: { mobile }, include: { owner: { select: { name: true, disabledAt: true } } } }) : null;
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     addFail(key);
     return res.status(401).json({ error: 'Wrong mobile number or password.' });
   }
   fails.delete(key);
+  if (isDisabled(user)) return res.status(403).json({ error: DISABLED_MSG });
   issue(res, user);
   res.json({ user: publicUser(user, user.owner) });
 });
@@ -174,6 +184,7 @@ authRouter.post('/recover', async (req, res) => {
       : 'Wrong mobile number or recovery key.' });
   }
   fails.delete(key);
+  if (user.disabledAt) return res.status(403).json({ error: DISABLED_MSG });
   const rec = await freshKeyData();
   const updated = await prisma.user.update({
     where: { id: user.id },

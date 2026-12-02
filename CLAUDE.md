@@ -16,6 +16,8 @@ api/      Node 24 + Express 5 (ESM, plain JS) + Prisma 6 → PostgreSQL. Also se
   src/push.js         web-push subscribe/test + reminder job (every minute, per book, reminder_log de-dupe)
   src/settings.js     per-book settings (WhatsApp templates, reminder time/days); PUT is owner-only
   src/team.js         owner adds/resets/removes assistants
+  src/admin.js        /api/admin — admin screen API: own login (ADMIN_PASSWORD in .env, cookie cb_admin, 8 h,
+                      5 wrong tries → 15 min lock), stats, list owners+teams, reset password, disable/enable, delete; audit lines in Node log
   src/recovery.js     recovery-key generate/hash/check (bcrypt, 12 chars, no 0/O/1/I/L)
   scripts/reset-password.js  admin reset: temp password + must_change_password (npm --prefix api run reset-password -- <mobile>)
   src/export.js       Excel exports (SheetJS)   src/import.js  Excel/CSV → rows for the import screen
@@ -26,6 +28,7 @@ web/      React 19 + Vite 8 + TypeScript + Tailwind 4 + vite-plugin-pwa; Dexie (
   src/lib/ocr.ts      Tesseract.js worker (eng / eng+guj / eng+hin), PDF.js; files from /vendor
   src/lib/cardParser.ts, inviteParser.ts   rule-based OCR text → fields (English + Gujarati + Hindi)
   src/lib/importer.ts vCard / phone picker / Excel rows → contacts      src/lib/wish.ts  WhatsApp templates
+  src/pages/Admin.tsx admin screen at /admin (lazy-loaded, rendered before the user login gate in App.tsx)
   src/pages/*         screens        src/components/*  shared UI (ui.tsx has Sheet, Confirm, PageHeader…)
   public/push-sw.js   push + notificationclick handlers (importScripts into the Workbox SW)
 deploy/   web.config (IIS) and publish.ps1 (deploy updates)
@@ -52,6 +55,9 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
 - The server **can't reach its own public IP** (NAT). Test with
   `curl.exe --resolve contacts.finwave.co:443:127.0.0.1 https://contacts.finwave.co/api/health`.
 - Running the dev API while IIS also runs Node means **two reminder jobs** — stop the dev server when done.
+- IIS forwards the client as `ip:port` (port changes per request). `server.js` strips the port (`stripPort`) so per-IP
+  limits work; before v1.6.0 every login/sign-up/admin lockout was silently ineffective because of this.
+- IIS rejects body-less POSTs without `Content-Length` (HTTP 411). Browsers send it; with curl use `--data ''`, not `-X POST`.
 - **IIS / DNS / SSL changes are done by the user.** Give them steps; don't change IIS config yourself.
 - SSL: wildcard `*.finwave.co` (Sectigo), renewed to **21 May 2027**.
 
@@ -60,7 +66,7 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
   `investoyard-postgres`). ContactBook has its own DB `contactbook` + role `contactbook_app`, plus
   `contactbook_shadow` for `migrate dev`. Superuser psql: `D:\Investoyard\.tools\pgsql\bin\psql.exe -h 127.0.0.1 -p 5433 -U postgres -w`.
 - **Stop the API before `prisma generate`/`migrate dev`** — on Windows the running Node locks the Prisma engine (EPERM).
-- Secrets live only in `api/.env` (DATABASE_URL, JWT_SECRET, VAPID keys, COOKIE_SECURE=true in production). Never commit it.
+- Secrets live only in `api/.env` (DATABASE_URL, JWT_SECRET, VAPID keys, ADMIN_PASSWORD, COOKIE_SECURE=true in production). Never commit it.
 
 ## Data model rules (easy to break)
 - **Anyone can register** (user's decision, 2026-12-02). Each registered account is an owner with its own private
@@ -72,6 +78,10 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
   sign-up / after recovery / from More → Password recovery; only `users.recovery_hash` is stored. `/api/auth/recover`
   (mobile + key + new password) logs in and issues a NEW key. Lost key → admin runs `reset-password` → user must set a
   new password on next login (`must_change_password`). Assistants are reset by their owner (Team).
+- **Admin screen** `https://contacts.finwave.co/admin` (user asked for URL + password from .env, 2026-12-02).
+  `ADMIN_PASSWORD` in api/.env (≥12 chars, empty = switched off; changing it logs out admin sessions; needs a restart/publish).
+  `users.disabled_at`: disabled owner blocks their assistants too (checked in requireUser, login, recover).
+  `users.last_seen_at` updated by requireUser at most every 10 min.
 - **Book = owner's user id.** Assistants have `users.owner_id`; every data row's `user_id` is the *owner's* id
   (`req.bookId`), never `req.user.id`. Exceptions: push subscriptions and password are per person.
 - Rows use **client-generated UUIDs**. `updatedAt` = client edit time (last-write-wins); `syncedAt` = server time

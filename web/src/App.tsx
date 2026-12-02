@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { lazy, Suspense } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from './lib/auth';
 import Layout from './components/Layout';
 import Login from './pages/Login';
@@ -22,9 +23,20 @@ import LockScreen from './components/LockScreen';
 import { useLock } from './lib/lock';
 import { ForceChangePassword, RecoveryKeyScreen } from './components/Recovery';
 
+// Admin screen (/admin) has its own login and is loaded only when opened.
+const Admin = lazy(() => import('./pages/Admin'));
+const spinner = (
+  <div className="flex min-h-dvh items-center justify-center">
+    <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-brand-200 border-t-brand-600" />
+  </div>
+);
+
 export default function App() {
   const { user, ready, pendingKey } = useAuth();
   const { locked } = useLock();
+  const { pathname } = useLocation();
+
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return <Suspense fallback={spinner}><Admin /></Suspense>;
 
   if (!ready && !user) {
     return (
