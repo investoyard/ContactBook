@@ -109,7 +109,7 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
 - UI: Tailwind utilities + custom `@utility` classes in `index.css` (`card`, `input`, `label`, `btn-primary`,
   `btn-soft`, `btn-ghost`, `btn-danger`, `chip-on/off`). Mobile-first, `max-w-2xl` pages, bottom nav, 16px inputs.
 - Plain, friendly wording for Sir; no jargon in the UI. Indian phone formatting via `lib/phone.ts`.
-- **The `contactbook` database is live with Sir's real data** (the dev API on :4100 uses the same DB). Never delete
+- **The `contactbook` database is the live one** (real Sirs' data; the dev API on :4100 uses the same DB). Never delete
   or edit rows you didn't create. For risky tests, point a copy of `api/.env` at a scratch database instead.
   Test accounts: register throwaway mobiles (`90000000xx`) via `/api/auth/register` and remove them with
   `/api/auth/delete-account` (cleans every table + photo folder). Check afterwards:
@@ -119,9 +119,10 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
 - Commits: identity `Investoyard Dev <finwaveai@gmail.com>` (repo-local). Don't commit `api/.env`, `api/data/`,
   `dist*`, logs, `*.tsbuildinfo`.
 
-## Status (as of 2026-12-02)
-Live version **v1.4.0** (commit `8f15aeb`), GitHub `main`, this folder and the live site all identical. One real
-owner account exists in the live database.
+## Status (as of 2026-12-02, end of day)
+Live version **v1.6.0** (commit `27f41db`); GitHub `main`, this folder and the live site are identical.
+**The live database currently has 0 accounts** (see the deletion note below), so the first real Sir must register again.
+Admin screen is live at /admin with the password the user chose (12 chars).
 
 | Release | What it added |
 |---|---|
@@ -129,27 +130,34 @@ owner account exists in the live database.
 | Phase 2 | Push reminders, invitation scan → event, gift/shagun log, editable WhatsApp wishes, Excel export, vCard share, PIN/fingerprint app lock |
 | Phase 3 | Team logins (assistants share the owner's book, "last edited by"), Reports + follow-ups, Gujarati/Hindi OCR, import from phone picker / .vcf / Excel |
 | Registration (counted as v1.3; versions weren't numbered before 1.4.0) | Open registration: Log in / Create account tabs, each account a private book |
-| v1.4.0 | Delete account (More + login page), version line on More, publish script fixes |
+| v1.4.0 `8f15aeb` | Delete account (More + login page), version line on More, publish script fixes |
+| v1.5.0 `5f5cc84` | Forgot password: one-time recovery key (sign-up / recover / More), admin `reset-password` command, forced new password after a reset |
+| v1.6.0 `27f41db` | Admin screen at /admin (stats, all owners + teams, reset / disable / enable / delete), disabled accounts, last-active tracking, noindex; **fix: per-IP lockouts were ineffective behind IIS** (ip:port) |
 
-Deploy history: first IIS attempt gave **500.19** because `web.config` used HttpPlatformHandler (not installed);
-switched to ASP.NET Core Module V2. SSL wildcard was expiring 2026-12-02 and was renewed by the user.
+Deploy history:
+- First IIS attempt gave **500.19**: `web.config` used HttpPlatformHandler (not installed) → switched to ASP.NET Core Module V2.
+- SSL wildcard was expiring 2026-12-02; renewed by the user (now to 21 May 2027).
+- After v1.6.0 the admin screen was briefly off because ADMIN_PASSWORD was set to 9 chars (minimum 12); fixed by the user's
+  new 12-char password. The admin screen logs a warning at startup when it's switched off.
 
 ## Pending / not yet verified
-Verified so far on the server/in the browser pane only, unless noted. Raise these when relevant:
+Verified on the server / in the browser pane only, unless noted. Raise these when relevant:
 - **Real-phone checks not yet reported by the user:** installing the PWA, push reminders actually arriving
   (the browser pane blocks notifications, so delivery was never seen end to end), fingerprint/Face ID unlock
   (WebAuthn), camera scan of real printed cards (tests used generated images), Android contact picker.
-- **v1.5.0 (password recovery) is published** (migration `password_recovery` applied 2026-12-02) but not yet committed.
-  Existing owners have no recovery key until they create one (Home/More prompt). Mobile numbers are not verified (no OTP).
 - **2026-12-02 ~14:27 IST the only real owner account (`bcd69603…`) was deleted through the live app's Delete account**
-  (logged in `deploy/logs`, not by Claude's tests). The DB had 0 users afterwards. Deletion is permanent and there are
-  no backups — another reason to set up backups.
-- **Open registration has no captcha/OTP**; only the in-memory limit of 5 sign-ups per IP per hour. Login lockout and
-  that limit live in memory, so they reset when Node restarts (every publish).
-- **Backups not set up for ContactBook**: confirm whether the Investoyard Postgres backup covers the `contactbook`
-  DB, and back up `api/data/uploads` (card photos) too.
+  (logged in `deploy/logs`, not by Claude's tests). Deletion is permanent and there are no backups.
+- **Backups not set up for ContactBook** (highest-priority open item): confirm whether the Investoyard Postgres backup
+  covers the `contactbook` DB, and back up `api/data/uploads` (card photos) too.
+- **Admin password is weak and was shared in chat** (common name@digits pattern). Suggest the user changes
+  `ADMIN_PASSWORD` in api/.env to a private 12+ char password and publishes. Never print or commit it.
+- **Open registration has no captcha/OTP**; mobile numbers aren't verified. Per-IP limits (5 sign-ups/hour, login 8 tries,
+  recovery 8 tries, admin 5 tries → 15 min) work since v1.6.0 but live in memory, so they reset on every publish/restart.
+- **Admin can't log out a user without resetting their password** (sessions are tied to the password hash); disabling
+  the account blocks them immediately instead.
 - **Excel import**: the server endpoint and column matching were tested; the full on-screen flow wasn't clicked through.
-- **Bundle size**: main JS is ~600 KB (Vite warns >500 KB). Code-splitting Scan/Import/Reports would speed first load.
+- **Bundle size**: main JS is ~600 KB (Vite warns >500 KB). The admin screen is already lazy-loaded; code-splitting
+  Scan/Import/Reports would speed first load further.
 - **No automated tests**; verification is manual (type-check + browser + curl scripts).
 - **App UI is English only** (the original plan mentioned Gujarati/Hindi labels); only OCR and templates support them.
 - **SSL renewal** due before **21 May 2027** (also affects other `*.finwave.co` sites).
