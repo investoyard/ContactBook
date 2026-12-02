@@ -1,6 +1,6 @@
 {
   "name": "contactbook-api",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "main": "src/server.js",
@@ -8,7 +8,8 @@
     "dev": "node --watch --env-file=.env src/server.js",
     "start": "node --env-file=.env src/server.js",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "reset-password": "node --env-file=.env scripts/reset-password.js"
   },
   "engines": {
     "node": ">=22"

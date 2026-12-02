@@ -23,6 +23,11 @@ model User {
   /// Team: an assistant points at the owner whose book they share. Null = owner.
   ownerId      String?  @map("owner_id") @db.Uuid
   role         String   @default("owner") // owner / assistant
+  /// bcrypt hash of the one-time recovery key (forgot password). Null = not set up yet.
+  recoveryHash      String?   @map("recovery_hash")
+  recoveryCreatedAt DateTime? @map("recovery_created_at")
+  /// Set by the admin reset command: the app asks for a new password after login.
+  mustChangePassword Boolean  @default(false) @map("must_change_password")
 
   owner   User?  @relation("Team", fields: [ownerId], references: [id], onDelete: Cascade)
   members User[] @relation("Team")

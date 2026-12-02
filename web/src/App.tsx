@@ -20,9 +20,10 @@ import Reports from './pages/Reports';
 import Import from './pages/Import';
 import LockScreen from './components/LockScreen';
 import { useLock } from './lib/lock';
+import { ForceChangePassword, RecoveryKeyScreen } from './components/Recovery';
 
 export default function App() {
-  const { user, ready } = useAuth();
+  const { user, ready, pendingKey } = useAuth();
   const { locked } = useLock();
 
   if (!ready && !user) {
@@ -33,10 +34,12 @@ export default function App() {
     );
   }
   if (!user) return <Login />;
+  if (user.mustChangePassword) return <ForceChangePassword />; // after an admin reset
 
   return (
     <>
     {locked && <LockScreen />}
+    {pendingKey && <RecoveryKeyScreen />}
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />

@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Bell, BarChart3, ChevronRight, Users, Cloud, CloudOff, Download, FileSpreadsheet, KeyRound, Lock, LogOut, MessageCircle, RefreshCw, UserX } from 'lucide-react';
+import { Bell, BarChart3, ChevronRight, Users, Cloud, CloudOff, Download, FileSpreadsheet, KeyRound, Lock, LogOut, MessageCircle, RefreshCw, ShieldCheck, UserX } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useSyncStatus } from '../lib/hooks';
 import { syncNow } from '../lib/sync';
 import { api } from '../lib/api';
 import { Avatar, Confirm, Field, Sheet } from '../components/ui';
 import { DeleteAccountSheet } from '../components/DeleteAccount';
+import { NewRecoveryKeySheet } from '../components/Recovery';
+import { fmtDate } from '../lib/dates';
 import { fmtPhone } from '../lib/phone';
 
 interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
@@ -18,6 +20,7 @@ export default function More() {
   const [pwOpen, setPwOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [keyOpen, setKeyOpen] = useState(false);
   const standalone = window.matchMedia('(display-mode: standalone)').matches;
 
   useEffect(() => {
@@ -86,6 +89,17 @@ export default function More() {
             </div>
           </button>
         )}
+        {user?.role !== 'assistant' && (
+          <button onClick={() => setKeyOpen(true)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50">
+            <ShieldCheck size={20} className={user?.hasRecoveryKey ? 'text-emerald-600' : 'text-amber-500'} />
+            <div className="flex-1">
+              <p className="font-medium text-slate-800">Password recovery</p>
+              <p className={`text-[12px] ${user?.hasRecoveryKey ? 'text-slate-500' : 'font-medium text-amber-700'}`}>
+                {user?.hasRecoveryKey ? `Recovery key saved${user.recoveryCreatedAt ? ` on ${fmtDate(user.recoveryCreatedAt.slice(0, 10))}` : ''} · tap for a new one` : 'Not set up – tap to create your recovery key'}
+              </p>
+            </div>
+          </button>
+        )}
         <button onClick={() => setPwOpen(true)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50">
           <KeyRound size={20} className="text-slate-500" />
           <p className="flex-1 font-medium text-slate-800">Change password</p>
@@ -109,6 +123,7 @@ export default function More() {
 
       <PasswordSheet open={pwOpen} onClose={() => setPwOpen(false)} />
       <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />
+      <NewRecoveryKeySheet open={keyOpen} onClose={() => setKeyOpen(false)} />
       <Confirm open={logoutOpen} onClose={() => setLogoutOpen(false)} title="Log out?" confirmLabel="Log out"
         text={sync.pending ? `${sync.pending} change(s) haven't reached the server yet and will be lost. Connect to the internet first.` : 'Your data stays safe on the server.'}
         onConfirm={() => void logout()} />

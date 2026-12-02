@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { prisma } from './db.js';
+import { checkKey, freshKeyData } from './recovery.js';
 
 const COOKIE = 'cb_token';
 const MAX_AGE_DAYS = 30;
@@ -23,6 +24,9 @@ const normMobile = (m) => String(m || '').replace(/\D/g, '').replace(/^(91|0)(?=
 export const publicUser = (u, owner) => ({
   id: u.id, name: u.name, mobile: u.mobile, role: u.role || 'owner',
   bookOwnerName: u.ownerId ? owner?.name || '' : u.name,
+  hasRecoveryKey: !!u.recoveryHash,
+  recoveryCreatedAt: u.recoveryCreatedAt ? u.recoveryCreatedAt.toISOString() : null,
+  mustChangePassword: !!u.mustChangePassword, // set by the admin reset command
 });
 
 // Ties a session to the current password: changing or resetting it logs out other devices.
@@ -97,10 +101,12 @@ async function register(req, res) {
   if (!/^[6-9]\d{9}$/.test(mobile)) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number.' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   if (await prisma.user.findUnique({ where: { mobile } })) return res.status(400).json({ error: 'This mobile number already has an account. Please log in.' });
-  const user = await prisma.user.create({ data: { name, mobile, passwordHash: await bcrypt.hash(password, 11) } });
+  const rec = await freshKeyData();
+  const user = await prisma.user.create({ data: { name, mobile, passwordHash: await bcrypt.hash(password, 11), ...rec.data } });
   signups.get(req.ip).push(Date.now());
   issue(res, user);
-  res.json({ user: publicUser(user) });
+  // the recovery key is shown once by the app; only its hash is kept
+  res.json({ user: publicUser(user), recoveryKey: rec.key });
 }
 authRouter.post('/register', register);
 authRouter.post('/setup', register); // older app versions call /setup for the first account
@@ -132,9 +138,50 @@ authRouter.post('/password', requireUser, async (req, res) => {
   if (!(await bcrypt.compare(String(current || ''), req.user.passwordHash)))
     return res.status(400).json({ error: 'Current password is wrong.' });
   if (String(next || '').length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters.' });
-  const updated = await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash: await bcrypt.hash(String(next), 11) } });
+  const updated = await prisma.user.update({
+    where: { id: req.user.id },
+    data: { passwordHash: await bcrypt.hash(String(next), 11), mustChangePassword: false },
+    include: { owner: { select: { name: true } } },
+  });
   issue(res, updated); // keep this device logged in; other devices must log in again
-  res.json({ ok: true });
+  res.json({ ok: true, user: publicUser(updated, updated.owner) });
+});
+
+// ---- Forgot password (owners): recovery key ----
+// New key (replaces the old one). Needs the current password.
+authRouter.post('/recovery-key', requireUser, async (req, res) => {
+  if (!req.isOwner) return res.status(403).json({ error: `Only the account owner has a recovery key. Ask ${req.user.owner?.name || 'your owner'} if you forget your password.` });
+  if (!(await bcrypt.compare(String(req.body?.password || ''), req.user.passwordHash)))
+    return res.status(400).json({ error: 'Password is wrong.' });
+  const rec = await freshKeyData();
+  const updated = await prisma.user.update({ where: { id: req.user.id }, data: rec.data });
+  res.json({ recoveryKey: rec.key, user: publicUser(updated) });
+});
+
+// Mobile + recovery key + new password → password changed, logged in, and a NEW key (the old one is used up).
+authRouter.post('/recover', async (req, res) => {
+  const mobile = normMobile(req.body?.mobile);
+  const next = String(req.body?.newPassword || '');
+  const key = `recover|${mobile}|${req.ip}`;
+  if (tooMany(key)) return res.status(429).json({ error: 'Too many wrong attempts. Try again in 15 minutes.' });
+  if (next.length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  const user = mobile ? await prisma.user.findUnique({ where: { mobile }, include: { owner: { select: { name: true } } } }) : null;
+  if (user?.ownerId) return res.status(400).json({ error: `Ask ${user.owner?.name || 'your account owner'} to reset your password from More → Team.` });
+  if (!user || !(await checkKey(req.body?.recoveryKey, user.recoveryHash))) {
+    addFail(key);
+    return res.status(401).json({ error: user && !user.recoveryHash
+      ? 'This account has no recovery key yet. Contact your administrator to reset the password.'
+      : 'Wrong mobile number or recovery key.' });
+  }
+  fails.delete(key);
+  const rec = await freshKeyData();
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await bcrypt.hash(next, 11), mustChangePassword: false, ...rec.data },
+  });
+  console.log(`password recovered with recovery key: ${user.id}`);
+  issue(res, updated); // also logs out every other device (token is tied to the password)
+  res.json({ user: publicUser(updated), recoveryKey: rec.key });
 });
 
 // ---- Delete account (with all data) ----

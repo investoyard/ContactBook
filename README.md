@@ -27,6 +27,16 @@ npm --prefix web run dev     # app on http://localhost:5180 (proxies /api and /v
 ```
 Or build once and use only the API: `npm --prefix web run build`, then open http://localhost:4100.
 
+## Forgotten passwords
+- **Owner:** login page → *Forgot password?* → mobile + recovery key + new password. The key is shown once at sign-up
+  (or More → Password recovery). After using it the owner gets a new key.
+- **Owner who lost the key too (admin):** after confirming who they are, run
+  ```powershell
+  npm --prefix api run reset-password -- 9876543210
+  ```
+  It prints a temporary password, logs out their devices, and the app asks them to choose a new password after login.
+- **Assistant:** their owner resets it in More → Team.
+
 ## Database
 ```powershell
 cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbook_shadow)

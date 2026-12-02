@@ -10,12 +10,14 @@ Live: **https://contacts.finwave.co** · Repo: https://github.com/investoyard/Co
 ```
 api/      Node 24 + Express 5 (ESM, plain JS) + Prisma 6 → PostgreSQL. Also serves web/dist and /vendor (OCR files).
   src/server.js       app wiring, security headers, /vendor static, SPA fallback
-  src/auth.js         login/register/me/password/delete-account (open registration, 5 sign-ups per IP per hour); requireUser sets req.user, req.bookId, req.isOwner; requireOwner
+  src/auth.js         login/register/me/password/delete-account/recovery-key/recover (open registration, 5 sign-ups per IP per hour); requireUser sets req.user, req.bookId, req.isOwner; requireOwner
   src/sync.js         GET/POST /api/sync — offline sync of contacts, events, gifts, attachment links
   src/attachments.js  photo uploads (magic-byte check, 10 MB) → api/data/uploads/<bookId>/<id>.<ext>
   src/push.js         web-push subscribe/test + reminder job (every minute, per book, reminder_log de-dupe)
   src/settings.js     per-book settings (WhatsApp templates, reminder time/days); PUT is owner-only
   src/team.js         owner adds/resets/removes assistants
+  src/recovery.js     recovery-key generate/hash/check (bcrypt, 12 chars, no 0/O/1/I/L)
+  scripts/reset-password.js  admin reset: temp password + must_change_password (npm --prefix api run reset-password -- <mobile>)
   src/export.js       Excel exports (SheetJS)   src/import.js  Excel/CSV → rows for the import screen
   prisma/schema.prisma + migrations/
 web/      React 19 + Vite 8 + TypeScript + Tailwind 4 + vite-plugin-pwa; Dexie (IndexedDB) local DB.
@@ -66,6 +68,10 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
 - **Delete account** (More screen and login page): mobile + password + typing DELETE. Owner → `deleteBook()` erases
   every row of the book, the photo folder `api/data/uploads/<ownerId>`, settings, push subscriptions and team logins.
   Assistant → only their login. Any new table holding book data must be added to `deleteBook()` in auth.js.
+- **Forgot password** (owners): recovery key, chosen by the user 2026-12-02 (free, no SMS/OTP). Key shown once at
+  sign-up / after recovery / from More → Password recovery; only `users.recovery_hash` is stored. `/api/auth/recover`
+  (mobile + key + new password) logs in and issues a NEW key. Lost key → admin runs `reset-password` → user must set a
+  new password on next login (`must_change_password`). Assistants are reset by their owner (Team).
 - **Book = owner's user id.** Assistants have `users.owner_id`; every data row's `user_id` is the *owner's* id
   (`req.bookId`), never `req.user.id`. Exceptions: push subscriptions and password are per person.
 - Rows use **client-generated UUIDs**. `updatedAt` = client edit time (last-write-wins); `syncedAt` = server time
@@ -123,8 +129,11 @@ Verified so far on the server/in the browser pane only, unless noted. Raise thes
 - **Real-phone checks not yet reported by the user:** installing the PWA, push reminders actually arriving
   (the browser pane blocks notifications, so delivery was never seen end to end), fingerprint/Face ID unlock
   (WebAuthn), camera scan of real printed cards (tests used generated images), Android contact picker.
-- **No "forgot password" for owners.** Owners can reset assistants' passwords, but an owner who forgets theirs has no
-  self-service reset (would need a DB-side reset or an OTP flow). Mobile numbers are not verified (no OTP).
+- **v1.5.0 (password recovery) is published** (migration `password_recovery` applied 2026-12-02) but not yet committed.
+  Existing owners have no recovery key until they create one (Home/More prompt). Mobile numbers are not verified (no OTP).
+- **2026-12-02 ~14:27 IST the only real owner account (`bcd69603…`) was deleted through the live app's Delete account**
+  (logged in `deploy/logs`, not by Claude's tests). The DB had 0 users afterwards. Deletion is permanent and there are
+  no backups — another reason to set up backups.
 - **Open registration has no captcha/OTP**; only the in-memory limit of 5 sign-ups per IP per hour. Login lockout and
   that limit live in memory, so they reset when Node restarts (every publish).
 - **Backups not set up for ContactBook**: confirm whether the Investoyard Postgres backup covers the `contactbook`

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router';
-import { CalendarPlus, ChevronRight, CloudOff, PartyPopper, PhoneCall, ScanLine, Search, UserPlus } from 'lucide-react';
+import { CalendarPlus, ChevronRight, CloudOff, PartyPopper, PhoneCall, ScanLine, Search, ShieldAlert, UserPlus } from 'lucide-react';
 import { daysUntil, parseYmd } from '../lib/dates';
 import { useAuth } from '../lib/auth';
 import { useContacts, useSyncStatus, useUpcoming, type Upcoming } from '../lib/hooks';
@@ -106,6 +106,13 @@ export default function Home() {
             <Section title="Upcoming">
               <Empty icon={<PartyPopper size={26} />} title="No events in the next 30 days" text="Add birthdays, anniversaries and functions to get reminders here." action={<Link to="/events/new" className="btn-soft">Add event</Link>} />
             </Section>
+          )}
+          {user && user.role !== 'assistant' && user.hasRecoveryKey === false && (
+            <Link to="/more" className="card mt-6 flex items-center gap-3 px-4 py-3.5 ring-amber-200">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-50 text-amber-600"><ShieldAlert size={19} /></span>
+              <span className="flex-1"><span className="block font-semibold text-slate-800">Save a recovery key</span><span className="block text-[13px] text-slate-500">So you can reset your password if you forget it</span></span>
+              <ChevronRight size={18} className="text-slate-300" />
+            </Link>
           )}
           {overdue > 0 && (
             <Link to="/reports" className="card mt-6 flex items-center gap-3 px-4 py-3.5">

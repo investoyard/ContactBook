@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { DeleteAccountSheet } from '../components/DeleteAccount';
+import { ForgotPasswordSheet } from '../components/Recovery';
 
 type Mode = 'login' | 'register';
 
@@ -16,6 +17,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const registering = mode === 'register';
   const [deleting, setDeleting] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [notice, setNotice] = useState(() => sessionStorage.getItem('cb_notice') || '');
   useEffect(() => { sessionStorage.removeItem('cb_notice'); }, []);
 
@@ -94,6 +96,11 @@ export default function Login() {
               </button>
             </div>
           </label>
+          {!registering && (
+            <div className="-mt-2 text-right">
+              <button type="button" onClick={() => setForgot(true)} className="text-[13px] font-semibold text-brand-700">Forgot password?</button>
+            </div>
+          )}
           {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
           <button className="btn-primary w-full py-3" disabled={busy}>
             {busy ? 'Please wait…' : registering ? 'Create account' : 'Log in'}
@@ -105,6 +112,7 @@ export default function Login() {
         )}
       </div>
       <button onClick={() => setDeleting(true)} className="mt-6 text-[13px] font-medium text-slate-500 underline">Delete my account</button>
+      <ForgotPasswordSheet open={forgot} onClose={() => setForgot(false)} />
       <DeleteAccountSheet open={deleting} onClose={() => setDeleting(false)} onDeleted={() => setNotice('Your account and all its data have been deleted.')} />
     </div>
   );
