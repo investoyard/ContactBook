@@ -12,6 +12,7 @@ interface AuthCtx {
   login: (mobile: string, password: string) => Promise<void>;
   setup: (name: string, mobile: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  deleteAccount: (mobile: string, password: string, confirm: string) => Promise<void>;
 }
 
 const Ctx = createContext<AuthCtx>(null as unknown as AuthCtx);
@@ -81,7 +82,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     removeLock();
   };
 
-  return <Ctx.Provider value={{ user, ready, needsSetup, login, setup, logout }}>{children}</Ctx.Provider>;
+  // Deletes the account on the server (owner: all data), then wipes everything on this phone.
+  const deleteAccount = async (mobile: string, password: string, confirm: string) => {
+    await api('/auth/delete-account', { body: { mobile, password, confirm } });
+    // set before signing out: the login page reads it as soon as it appears
+    sessionStorage.setItem('cb_notice', 'Your account and all its data have been deleted.');
+    await signedOut();
+    await clearLocal();
+    removeLock();
+    localStorage.removeItem('cb_ocr_lang');
+  };
+
+  return <Ctx.Provider value={{ user, ready, needsSetup, login, setup, logout, deleteAccount }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);

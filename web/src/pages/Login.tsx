@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { DeleteAccountSheet } from '../components/DeleteAccount';
 
 type Mode = 'login' | 'register';
 
@@ -14,6 +15,9 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const registering = mode === 'register';
+  const [deleting, setDeleting] = useState(false);
+  const [notice, setNotice] = useState(() => sessionStorage.getItem('cb_notice') || '');
+  useEffect(() => { sessionStorage.removeItem('cb_notice'); }, []);
 
   useEffect(() => { if (needsSetup) setMode('register'); }, [needsSetup]);
 
@@ -42,6 +46,7 @@ export default function Login() {
       <h1 className="mt-5 text-2xl font-bold text-slate-900">ContactBook</h1>
       <p className="mt-1 text-[15px] text-slate-500">{registering ? 'Create your own private ContactBook' : 'Relations, events & reminders'}</p>
 
+      {notice && <p className="mt-6 w-full max-w-sm rounded-xl bg-emerald-50 px-4 py-3 text-center text-sm text-emerald-800">{notice}</p>}
       <div className="card mt-8 w-full max-w-sm p-6">
         <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
           {(['login', 'register'] as Mode[]).map((m) => (
@@ -99,6 +104,8 @@ export default function Login() {
           <p className="mt-4 text-center text-[12px] text-slate-500">Your contacts and events are private to your account. Assistants are added later from More → Team.</p>
         )}
       </div>
+      <button onClick={() => setDeleting(true)} className="mt-6 text-[13px] font-medium text-slate-500 underline">Delete my account</button>
+      <DeleteAccountSheet open={deleting} onClose={() => setDeleting(false)} onDeleted={() => setNotice('Your account and all its data have been deleted.')} />
     </div>
   );
 }

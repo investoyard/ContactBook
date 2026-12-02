@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Bell, BarChart3, ChevronRight, Users, Cloud, CloudOff, Download, FileSpreadsheet, KeyRound, Lock, LogOut, MessageCircle, RefreshCw } from 'lucide-react';
+import { Bell, BarChart3, ChevronRight, Users, Cloud, CloudOff, Download, FileSpreadsheet, KeyRound, Lock, LogOut, MessageCircle, RefreshCw, UserX } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useSyncStatus } from '../lib/hooks';
 import { syncNow } from '../lib/sync';
 import { api } from '../lib/api';
 import { Avatar, Confirm, Field, Sheet } from '../components/ui';
+import { DeleteAccountSheet } from '../components/DeleteAccount';
 import { fmtPhone } from '../lib/phone';
 
 interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
@@ -16,6 +17,7 @@ export default function More() {
   const [installEvt, setInstallEvt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwOpen, setPwOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const standalone = window.matchMedia('(display-mode: standalone)').matches;
 
   useEffect(() => {
@@ -92,11 +94,21 @@ export default function More() {
           <LogOut size={20} className="text-red-500" />
           <p className="flex-1 font-medium text-red-600">Log out</p>
         </button>
+        <button onClick={() => setDeleteOpen(true)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-red-50">
+          <UserX size={20} className="text-red-500" />
+          <div className="flex-1">
+            <p className="font-medium text-red-600">Delete account</p>
+            <p className="text-[12px] text-slate-500">{user?.role === 'assistant' ? 'Remove your login' : 'Permanently delete your account and all data'}</p>
+          </div>
+        </button>
       </div>
 
-      <p className="mt-6 text-center text-[12px] text-slate-400">ContactBook · Phase 2</p>
+      <p className="mt-6 text-center text-[12px] text-slate-400">
+        ContactBook v{__APP_VERSION__} · {__GIT_COMMIT__} · built {__BUILD_DATE__}
+      </p>
 
       <PasswordSheet open={pwOpen} onClose={() => setPwOpen(false)} />
+      <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />
       <Confirm open={logoutOpen} onClose={() => setLogoutOpen(false)} title="Log out?" confirmLabel="Log out"
         text={sync.pending ? `${sync.pending} change(s) haven't reached the server yet and will be lost. Connect to the internet first.` : 'Your data stays safe on the server.'}
         onConfirm={() => void logout()} />

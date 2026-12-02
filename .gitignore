@@ -8,3 +8,4 @@ deploy/logs/
 web/dist-next/
 web/dist-prev/
 deploy/app_offline.htm
+*.tsbuildinfo

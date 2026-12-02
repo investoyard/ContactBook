@@ -2,6 +2,8 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { prisma } from './db.js';
 
 const COOKIE = 'cb_token';
@@ -133,4 +135,45 @@ authRouter.post('/password', requireUser, async (req, res) => {
   const updated = await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash: await bcrypt.hash(String(next), 11) } });
   issue(res, updated); // keep this device logged in; other devices must log in again
   res.json({ ok: true });
+});
+
+// ---- Delete account (with all data) ----
+// Works from the More screen or the login page: needs mobile + password + the word DELETE, so no session is required.
+// Owner: erases the whole book (contacts, events, gifts, photos on disk, settings, reminders, team logins).
+// Assistant: removes only their own login; the owner's book stays.
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || './data/uploads');
+
+export async function deleteBook(ownerId) {
+  await prisma.$transaction([
+    prisma.reminderLog.deleteMany({ where: { userId: ownerId } }),
+    prisma.gift.deleteMany({ where: { userId: ownerId } }),
+    prisma.attachment.deleteMany({ where: { userId: ownerId } }),
+    prisma.event.deleteMany({ where: { userId: ownerId } }),
+    prisma.contact.updateMany({ where: { userId: ownerId }, data: { referenceId: null } }),
+    prisma.contact.deleteMany({ where: { userId: ownerId } }),
+    // settings, push subscriptions and team members are removed with the user (onDelete: Cascade)
+    prisma.user.delete({ where: { id: ownerId } }),
+  ]);
+  // card / invitation photos
+  const dir = path.join(UPLOAD_DIR, ownerId);
+  if (path.dirname(dir) === UPLOAD_DIR) await fs.promises.rm(dir, { recursive: true, force: true });
+}
+
+authRouter.post('/delete-account', async (req, res) => {
+  const mobile = normMobile(req.body?.mobile);
+  const password = String(req.body?.password || '');
+  if (String(req.body?.confirm || '').trim().toUpperCase() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.' });
+  const key = `${mobile}|${req.ip}`;
+  if (tooMany(key)) return res.status(429).json({ error: 'Too many wrong attempts. Try again in 15 minutes.' });
+  const user = mobile ? await prisma.user.findUnique({ where: { mobile } }) : null;
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    addFail(key);
+    return res.status(401).json({ error: 'Wrong mobile number or password.' });
+  }
+  fails.delete(key);
+  if (user.ownerId) await prisma.user.delete({ where: { id: user.id } }); // assistant: only their login
+  else await deleteBook(user.id);
+  console.log(`account deleted: ${user.ownerId ? 'assistant' : 'owner'} ${user.id}`);
+  res.clearCookie(COOKIE, { ...cookieOpts(), maxAge: undefined });
+  res.json({ ok: true, role: user.ownerId ? 'assistant' : 'owner' });
 });

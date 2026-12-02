@@ -10,7 +10,7 @@ Live: **https://contacts.finwave.co** · Repo: https://github.com/investoyard/Co
 ```
 api/      Node 24 + Express 5 (ESM, plain JS) + Prisma 6 → PostgreSQL. Also serves web/dist and /vendor (OCR files).
   src/server.js       app wiring, security headers, /vendor static, SPA fallback
-  src/auth.js         login/register/me/password (open registration, 5 sign-ups per IP per hour); requireUser sets req.user, req.bookId, req.isOwner; requireOwner
+  src/auth.js         login/register/me/password/delete-account (open registration, 5 sign-ups per IP per hour); requireUser sets req.user, req.bookId, req.isOwner; requireOwner
   src/sync.js         GET/POST /api/sync — offline sync of contacts, events, gifts, attachment links
   src/attachments.js  photo uploads (magic-byte check, 10 MB) → api/data/uploads/<bookId>/<id>.<ext>
   src/push.js         web-push subscribe/test + reminder job (every minute, per book, reminder_log de-dupe)
@@ -63,6 +63,9 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
 ## Data model rules (easy to break)
 - **Anyone can register** (user's decision, 2026-12-02). Each registered account is an owner with its own private
   book; owners never see each other's data.
+- **Delete account** (More screen and login page): mobile + password + typing DELETE. Owner → `deleteBook()` erases
+  every row of the book, the photo folder `api/data/uploads/<ownerId>`, settings, push subscriptions and team logins.
+  Assistant → only their login. Any new table holding book data must be added to `deleteBook()` in auth.js.
 - **Book = owner's user id.** Assistants have `users.owner_id`; every data row's `user_id` is the *owner's* id
   (`req.bookId`), never `req.user.id`. Exceptions: push subscriptions and password are per person.
 - Rows use **client-generated UUIDs**. `updatedAt` = client edit time (last-write-wins); `syncedAt` = server time
@@ -80,6 +83,11 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
   (no CDN, **no paid/AI OCR API** — user's decision). Language data `eng`, `guj`, `hin` from `@tesseract.js-data/*`.
 - Parsers guess; the user always reviews (tap-a-line-to-fill chips). Use `words()` / `\p{L}\p{M}` from
   `lib/indic.ts` instead of `\b` and `[a-z]` so Gujarati/Hindi aren't broken.
+
+## Versioning
+- Version lives in `web/package.json` (and `api/package.json`, kept equal). Bump it for each release; the More screen
+  shows `ContactBook v<version> · <git commit> · built <date>` (injected by `vite.config.ts` define). Commit before
+  publishing so the shown commit matches the code.
 
 ## Conventions
 - UI: Tailwind utilities + custom `@utility` classes in `index.css` (`card`, `input`, `label`, `btn-primary`,
