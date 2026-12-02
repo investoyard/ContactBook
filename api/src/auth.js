@@ -75,19 +75,33 @@ authRouter.get('/status', async (_req, res) => {
   res.json({ needsSetup: count === 0 });
 });
 
-// Creates the owner account. Only allowed while no user exists.
-authRouter.post('/setup', async (req, res) => {
-  if ((await prisma.user.count()) > 0) return res.status(403).json({ error: 'Account already set up.' });
+// Open registration: anyone can create an owner account, which gets its own private book.
+// Limited to 5 new accounts per IP per hour so a script can't flood the server.
+const signups = new Map();
+const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
+function signupAllowed(ip) {
+  const now = Date.now();
+  const recent = (signups.get(ip) || []).filter((t) => now - t < SIGNUP_WINDOW_MS);
+  signups.set(ip, recent);
+  return recent.length < 5;
+}
+
+async function register(req, res) {
+  if (!signupAllowed(req.ip)) return res.status(429).json({ error: 'Too many new accounts from this network. Try again in an hour.' });
   const name = String(req.body?.name || '').trim().slice(0, 80);
   const mobile = normMobile(req.body?.mobile);
   const password = String(req.body?.password || '');
   if (!name) return res.status(400).json({ error: 'Enter your name.' });
   if (!/^[6-9]\d{9}$/.test(mobile)) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number.' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  if (await prisma.user.findUnique({ where: { mobile } })) return res.status(400).json({ error: 'This mobile number already has an account. Please log in.' });
   const user = await prisma.user.create({ data: { name, mobile, passwordHash: await bcrypt.hash(password, 11) } });
+  signups.get(req.ip).push(Date.now());
   issue(res, user);
   res.json({ user: publicUser(user) });
-});
+}
+authRouter.post('/register', register);
+authRouter.post('/setup', register); // older app versions call /setup for the first account
 
 authRouter.post('/login', async (req, res) => {
   const mobile = normMobile(req.body?.mobile);

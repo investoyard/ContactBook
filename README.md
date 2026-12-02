@@ -9,7 +9,8 @@ Mobile-first PWA for business relations, events and reminders. Light theme, inst
 - **OCR** – same setup as ENTRYWEB: Tesseract.js (English) + PDF.js running in the browser, served from this server. No paid API.
 
 ## Phase 1 features
-- First-run "create account", then mobile + password login (30-day session, brute-force lock).
+- Log in / **Create account** on the login page: anyone can register, and each account is a separate owner with its
+  own private contacts and events (sign-ups limited to 5 per network per hour). Mobile + password, 30-day session, brute-force lock.
 - Contacts: several numbers, email, company, designation, relation, A/B/C priority, "introduced by" link, tags, city, address, notes,
   last-contacted date, duplicate-number warning, one-tap Call / WhatsApp / SMS / Email / Maps.
 - Events: birthday, anniversary, wedding, condolence, opening, festival, meeting; "event of" (self, son…), place, yearly repeat,

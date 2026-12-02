@@ -70,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signedIn(u);
   };
   const setup = async (name: string, mobile: string, password: string) => {
-    const { user: u } = await api<{ user: User }>('/auth/setup', { body: { name, mobile, password } });
+    const { user: u } = await api<{ user: User }>('/auth/register', { body: { name, mobile, password } });
     setNeedsSetup(false);
     await signedIn(u);
   };

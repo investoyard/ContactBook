@@ -4,7 +4,7 @@
   The IIS site runs straight from this repo (site folder = D:\Claude\ContactBook\deploy), so publishing means:
     Stage 1 (site stays online)  : optional git pull, install web packages, type-check, build the app into web\dist-next.
                                     If anything fails here, nothing on the live site has changed.
-    Stage 2 (short maintenance)  : put deploy\app_offline.htm (IIS stops Node and shows "Updating…"),
+    Stage 2 (short maintenance)  : put deploy\app_offline.htm (IIS stops Node and shows "Updating..."),
                                     install API packages, apply database migrations, regenerate Prisma,
                                     swap web\dist-next -> web\dist, remove app_offline.htm, health-check.
                                     On failure the previous web\dist is restored and the site is brought back.
@@ -99,12 +99,12 @@ if ($BuildOnly) {
 }
 
 # ---------------- Stage 2: short maintenance window ----------------
-Step 'Stage 2 - update (site shows "Updating…" for a moment)'
+Step 'Stage 2 - update (site shows "Updating..." for a moment)'
 $swapped = $false
 try {
   @'
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="15"><title>ContactBook – updating</title>
+<meta http-equiv="refresh" content="15"><title>ContactBook - updating</title>
 <style>body{font-family:'Segoe UI',system-ui,sans-serif;background:#f6f5fb;color:#334155;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}
 .b{background:#fff;border-radius:20px;padding:32px 28px;box-shadow:0 1px 2px rgba(16,24,40,.06)}h1{font-size:20px;color:#0f172a;margin:0 0 6px}p{margin:0;font-size:15px}</style></head>
 <body><div class="b"><h1>ContactBook is updating</h1><p>Back in a minute. This page refreshes by itself.</p></div></body></html>

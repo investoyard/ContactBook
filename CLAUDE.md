@@ -1,6 +1,6 @@
 # ContactBook — notes for Claude
 
-Mobile-first, offline-first PWA for the boss ("Sir") to manage business relations, events (birthdays, weddings,
+Mobile-first, offline-first PWA for business owners ("Sir" — several of them) to manage business relations, events (birthdays, weddings,
 besnu…), gifts/shagun and reminders. Light theme, purple brand (`brand-600 #7c3aed`). Users are in India
 (Gujarat): dates shown `dd-MM-yyyy`, timezone Asia/Kolkata, ₹ amounts, Gujarati/Hindi text appears in data.
 
@@ -10,7 +10,7 @@ Live: **https://contacts.finwave.co** · Repo: https://github.com/investoyard/Co
 ```
 api/      Node 24 + Express 5 (ESM, plain JS) + Prisma 6 → PostgreSQL. Also serves web/dist and /vendor (OCR files).
   src/server.js       app wiring, security headers, /vendor static, SPA fallback
-  src/auth.js         login/setup/me/password; requireUser sets req.user, req.bookId, req.isOwner; requireOwner
+  src/auth.js         login/register/me/password (open registration, 5 sign-ups per IP per hour); requireUser sets req.user, req.bookId, req.isOwner; requireOwner
   src/sync.js         GET/POST /api/sync — offline sync of contacts, events, gifts, attachment links
   src/attachments.js  photo uploads (magic-byte check, 10 MB) → api/data/uploads/<bookId>/<id>.<ext>
   src/push.js         web-push subscribe/test + reminder job (every minute, per book, reminder_log de-dupe)
@@ -61,6 +61,8 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
 - Secrets live only in `api/.env` (DATABASE_URL, JWT_SECRET, VAPID keys, COOKIE_SECURE=true in production). Never commit it.
 
 ## Data model rules (easy to break)
+- **Anyone can register** (user's decision, 2026-12-02). Each registered account is an owner with its own private
+  book; owners never see each other's data.
 - **Book = owner's user id.** Assistants have `users.owner_id`; every data row's `user_id` is the *owner's* id
   (`req.bookId`), never `req.user.id`. Exceptions: push subscriptions and password are per person.
 - Rows use **client-generated UUIDs**. `updatedAt` = client edit time (last-write-wins); `syncedAt` = server time
@@ -85,6 +87,6 @@ cd api; npx prisma migrate dev --name <change>   # new migration (uses contactbo
 - Plain, friendly wording for Sir; no jargon in the UI. Indian phone formatting via `lib/phone.ts`.
 - **The `contactbook` database is live with Sir's real data** (the dev API on :4100 uses the same DB). Never delete
   or edit rows you didn't create. For risky tests, point a copy of `api/.env` at a scratch database instead.
-  Only the first account ever created becomes owner (`/api/auth/setup` is refused once any user exists).
+  Test accounts: register throwaway mobiles (e.g. 9000000011) via `/api/auth/register`, then delete exactly those users and their rows.
 - Commits: identity `Investoyard Dev <finwaveai@gmail.com>` (repo-local). Don't commit `api/.env`, `api/data/`,
   `dist*`, logs.
